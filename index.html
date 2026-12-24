@@ -3,44 +3,92 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Побег из тюрьмы</title>
+  <title>Побег из тюрьмы v2</title>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      background: #121417;
+      background: #0d1117;
       color: #e6edf3;
       margin: 0;
-      padding: 20px;
+      padding: 16px;
       display: flex;
       justify-content: center;
     }
     .game {
       width: 100%;
       max-width: 480px;
-      background: #1c2128;
+      background: #161b22;
       border: 1px solid #30363d;
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 20px;
       box-sizing: border-box;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
     }
     h1 {
       font-size: 20px;
-      margin: 0 0 12px;
+      margin: 0;
+    }
+    .badge {
+      font-size: 11px;
+      background: #21262d;
+      color: #8b949e;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
     }
     .stats {
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
+      gap: 6px;
       font-size: 13px;
-      color: #9da7b3;
-      background: #161b22;
-      padding: 8px 12px;
+      color: #c9d1d9;
+      background: #0d1117;
+      padding: 10px 12px;
       border-radius: 8px;
+      border: 1px solid #21262d;
       margin-bottom: 16px;
     }
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: #21262d;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #238636;
+      transition: width 0.3s, background 0.3s;
+    }
     #story {
-      line-height: 1.5;
+      line-height: 1.55;
       margin-bottom: 18px;
-      min-height: 72px;
+      min-height: 84px;
+      font-size: 15px;
+    }
+    .code-box {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .code-box input {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #0d1117;
+      color: #fff;
+      font-size: 16px;
+      text-align: center;
+      letter-spacing: 4px;
     }
     .choices {
       display: flex;
@@ -54,10 +102,16 @@
       border-radius: 8px;
       padding: 12px;
       font-size: 14px;
+      font-weight: 500;
       cursor: pointer;
     }
     button.secondary {
-      background: #30363d;
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+    }
+    button.danger {
+      background: #da3633;
     }
     button:active {
       opacity: 0.85;
@@ -66,168 +120,304 @@
 </head>
 <body>
   <div class="game">
-    <h1>Побег из тюрьмы</h1>
-    <div class="stats">
-      <span id="suspicion">Подозрение: 0%</span>
-      <span id="inventory">Инвентарь: пусто</span>
+    <div class="header">
+      <h1>Побег из тюрьмы</h1>
+      <span class="badge" id="location-badge">Камера</span>
     </div>
+
+    <div class="stats">
+      <div>
+        <span>Подозрение охраны: <strong id="suspicion-text">0%</strong></span>
+        <div class="bar-bg"><div class="bar-fill" id="suspicion-bar"></div></div>
+      </div>
+      <div>Инвентарь: <strong id="inventory">пусто</strong></div>
+    </div>
+
     <div id="story"></div>
+    <div id="extra"></div>
     <div class="choices" id="choices"></div>
   </div>
 
   <script>
-    const state = {
-      suspicion: 0,
-      items: [],
-    };
+    const SAVE_KEY = "prison_escape_save_v2";
+
+    function defaultState() {
+      return {
+        scene: "cell",
+        suspicion: 0,
+        items: [],
+        camerasOff: false,
+        doorCode: String(Math.floor(1000 + Math.random() * 9000))
+      };
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return defaultState();
+    }
+
+    function addItem(name) {
+      if (!state.items.includes(name)) state.items.push(name);
+    }
+
+    function hasItem(name) {
+      return state.items.includes(name);
+    }
 
     const scenes = {
       cell: {
-        text: "Ты в камере. Ночь, коридор пуст. На стене слабая вентиляционная решётка, под матрасом что-то блестит, а у двери проходит охранник.",
+        loc: "Камера",
+        text: "Ты в камере. Ночь, коридор пуст. Под матрасом что-то блестит, на стене старая вентиляционная решётка, а под кроватью лежит смятый листок.",
         choices: [
           {
             label: "Заглянуть под матрас",
+            condition: () => !hasItem("Отвёртка"),
             action: () => {
-              if (!state.items.includes("Отвёртка")) {
-                state.items.push("Отвёртка");
-              }
-              showScene("found_screwdriver");
+              addItem("Отвёртка");
+              go("found_screwdriver");
             }
           },
           {
-            label: "Осмотреть вентиляцию",
-            action: () => showScene("vent")
-          },
-          {
-            label: "Постучать в дверь",
+            label: "Поднять листок под кроватью",
+            condition: () => !hasItem("Записка с кодом"),
             action: () => {
-              state.suspicion += 50;
-              checkFail() || showScene("guard_angry");
+              addItem("Записка с кодом");
+              go("found_note");
             }
+          },
+          { label: "Осмотреть вентиляцию", action: () => go("vent") },
+          {
+            label: "Постучать в дверь (шум)",
+            action: () => addSuspicion(45, "guard_angry")
           }
         ]
       },
       found_screwdriver: {
-        text: "Под матрасом спрятана старая отвёртка. Теперь можно вскрыть вентиляцию!",
-        choices: [
-          { label: "Подойти к вентиляции", action: () => showScene("vent") }
-        ]
+        loc: "Камера",
+        text: "Под матрасом спрятана старая отвёртка! Ей можно открутить решётку вентиляции.",
+        choices: [{ label: "Назад в камеру", action: () => go("cell") }]
+      },
+      found_note: {
+        loc: "Камера",
+        text: () => `На мятом листке нацарапан код от двери блока охраны: ${state.doorCode}.`,
+        choices: [{ label: "Запомнить и вернуться", action: () => go("cell") }]
       },
       guard_angry: {
-        text: "Охранник подошёл к решётке: «Спи давай!» Уровень подозрения вырос.",
-        choices: [
-          { label: "Отойти от двери", action: () => showScene("cell") }
-        ]
+        loc: "Камера",
+        text: "Охранник подошёл к решётке: «Ещё один звук — карцер!» Подозрение выросло.",
+        choices: [{ label: "Отойти от двери", action: () => go("cell") }]
       },
       vent: {
-        text: "Решётка держится на четырёх старых винтах.",
+        loc: "Вентиляция",
+        text: "Решётка держится на четырёх ржавых винтах.",
         choices: [
           {
             label: "Открутить винты отвёрткой",
-            condition: () => state.items.includes("Отвёртка"),
-            action: () => showScene("corridor_vent")
+            condition: () => hasItem("Отвёртка"),
+            action: () => go("vent_hub")
           },
           {
-            label: "Попробовать выбить рукой",
-            action: () => {
-              state.suspicion += 60;
-              checkFail() || showScene("cell");
-            }
+            label: "Попробовать выбить ногой",
+            action: () => addSuspicion(60, "cell")
           },
-          { label: "Назад в камеру", action: () => showScene("cell") }
+          { label: "Назад в камеру", action: () => go("cell"), secondary: true }
         ]
       },
-      corridor_vent: {
-        text: "Ты в вентиляции! Впереди развилка: налево ведёт в щитовую (можно выключить камеры), направо — сразу во двор.",
+      vent_hub: {
+        loc: "Вентиляция (развилка)",
+        text: "Ты внутри узкой шахты. Налево тянет запахом проводов (щитовая), прямо слышен тихий гул холодильников (столовая), направо — сразу выход во двор.",
         choices: [
-          { label: "Налево: в щитовую", action: () => showScene("power_room") },
+          { label: "Налево: в щитовую", action: () => go("power_room") },
+          { label: "Прямо: в столовую", action: () => go("canteen") },
           {
             label: "Направо: сразу во двор",
             action: () => {
-              state.suspicion += 80;
-              checkFail() || showScene("yard");
+              if (!state.camerasOff) {
+                addSuspicion(70, "yard");
+              } else {
+                go("yard");
+              }
             }
           }
+        ]
+      },
+      canteen: {
+        loc: "Столовая",
+        text: "Темно и тихо. На вешалке у служебного входа висит забытая форма охранника, а на столе лежит фонарик.",
+        choices: [
+          {
+            label: "Забрать форму и фонарик",
+            condition: () => !hasItem("Форма охранника"),
+            action: () => {
+              addItem("Форма охранника");
+              addItem("Фонарик");
+              go("canteen");
+            }
+          },
+          { label: "Обратно в вентиляцию", action: () => go("vent_hub"), secondary: true }
         ]
       },
       power_room: {
-        text: "Ты в щитовой. На стене рубильник камер и связка ключей от ворот.",
+        loc: "Щитовая",
+        text: () => state.camerasOff
+          ? "Камеры уже выключены. Рядом висит кодовый замок к шкафчику с ключами от ворот."
+          : "Ты в щитовой. На стене рубильник камер и шкафчик с кодовым замком.",
         choices: [
           {
-            label: "Выключить камеры и взять ключи",
+            label: "Выключить камеры",
+            condition: () => !state.camerasOff,
             action: () => {
-              state.items.push("Ключи");
+              state.camerasOff = true;
               state.suspicion = Math.max(0, state.suspicion - 20);
-              showScene("yard");
+              go("power_room");
             }
-          }
+          },
+          {
+            label: "Ввести код на шкафчике",
+            condition: () => !hasItem("Ключи от ворот"),
+            action: () => go("code_lock")
+          },
+          { label: "Выйти во двор", action: () => go("yard") },
+          { label: "Назад в вентиляцию", action: () => go("vent_hub"), secondary: true }
         ]
       },
+      code_lock: {
+        loc: "Кодовый замок",
+        text: () => hasItem("Записка с кодом")
+          ? `Введи 4-значный код (подсказка из записки: ${state.doorCode}):`
+          : "Введи 4-значный код от шкафчика с ключами:",
+        customUI: () => {
+          const box = document.createElement("div");
+          box.className = "code-box";
+          const input = document.createElement("input");
+          input.type = "text";
+          input.maxLength = 4;
+          input.placeholder = "0000";
+          const btn = document.createElement("button");
+          btn.textContent = "ОК";
+          btn.onclick = () => {
+            if (input.value === state.doorCode) {
+              addItem("Ключи от ворот");
+              go("power_room");
+            } else {
+              addSuspicion(35, "power_room");
+            }
+          };
+          box.appendChild(input);
+          box.appendChild(btn);
+          return box;
+        },
+        choices: [{ label: "Отмена", action: () => go("power_room"), secondary: true }]
+      },
       yard: {
-        text: "Ты во дворе тюрьмы. Перед тобой ворота и забор с колючей проволокой.",
+        loc: "Двор тюрьмы",
+        text: "Ты во дворе. Прожектор скользит по земле. Впереди главные ворота и высокий забор с колючей проволокой.",
         choices: [
           {
+            label: "Пройти через ворота в форме охранника",
+            condition: () => hasItem("Форма охранника"),
+            action: () => go("win_stealth")
+          },
+          {
             label: "Открыть ворота ключами",
-            condition: () => state.items.includes("Ключи"),
-            action: () => showScene("win")
+            condition: () => hasItem("Ключи от ворот"),
+            action: () => go("win_keys")
           },
           {
             label: "Перелезть через забор",
-            action: () => {
-              state.suspicion += 70;
-              checkFail() || showScene("win");
-            }
-          }
+            action: () => addSuspicion(70, "win_fence")
+          },
+          { label: "Вернуться в вентиляцию", action: () => go("vent_hub"), secondary: true }
         ]
       },
-      win: {
-        text: "Победа! Ты выбрался за территорию тюрьмы и растворился в ночи.",
-        choices: [{ label: "Играть снова", action: restart, secondary: true }]
+      win_stealth: {
+        loc: "Свобода!",
+        text: "Идеальный побег! В форме охранника ты спокойно вышел через главные ворота. Никто ничего не заподозрил.",
+        choices: [{ label: "Начать заново", action: restart, secondary: true }]
+      },
+      win_keys: {
+        loc: "Свобода!",
+        text: "Победа! Ты тихо открыл ворота ключами из щитовой и растворился в ночи.",
+        choices: [{ label: "Начать заново", action: restart, secondary: true }]
+      },
+      win_fence: {
+        loc: "Свобода!",
+        text: "Тебя едва не заметил прожектор, но ты успел перемахнуть через забор и убежать в лес!",
+        choices: [{ label: "Начать заново", action: restart, secondary: true }]
       },
       fail: {
-        text: "Подозрение достигло 100%! Сработала тревога, и тебя поймали.",
-        choices: [{ label: "Попробовать ещё раз", action: restart, secondary: true }]
+        loc: "Тревога!",
+        text: "Подозрение достигло 100%. Завыла сирена, тебя окружила охрана. Побег провалился.",
+        choices: [{ label: "Попробовать снова", action: restart, danger: true }]
       }
     };
 
-    function checkFail() {
+    function addSuspicion(amount, nextScene) {
+      state.suspicion = Math.min(100, state.suspicion + amount);
       if (state.suspicion >= 100) {
-        state.suspicion = 100;
-        showScene("fail");
-        return true;
+        go("fail");
+      } else {
+        go(nextScene);
       }
-      return false;
     }
 
-    function updateStats() {
-      document.getElementById("suspicion").textContent = `Подозрение: ${state.suspicion}%`;
+    function go(sceneId) {
+      state.scene = sceneId;
+      saveState();
+      render();
+    }
+
+    function render() {
+      const scene = scenes[state.scene] || scenes.cell;
+
+      document.getElementById("location-badge").textContent = scene.loc;
+      document.getElementById("suspicion-text").textContent = `${state.suspicion}%`;
+
+      const bar = document.getElementById("suspicion-bar");
+      bar.style.width = `${state.suspicion}%`;
+      bar.style.background =
+        state.suspicion < 40 ? "#238636" : state.suspicion < 75 ? "#d29922" : "#da3633";
+
       document.getElementById("inventory").textContent =
-        `Инвентарь: ${state.items.length ? state.items.join(", ") : "пусто"}`;
-    }
+        state.items.length ? state.items.join(", ") : "пусто";
 
-    function showScene(id) {
-      updateStats();
-      const scene = scenes[id];
-      document.getElementById("story").textContent = scene.text;
+      const textVal = typeof scene.text === "function" ? scene.text() : scene.text;
+      document.getElementById("story").textContent = textVal;
+
+      const extraEl = document.getElementById("extra");
+      extraEl.innerHTML = "";
+      if (scene.customUI) extraEl.appendChild(scene.customUI());
+
       const choicesEl = document.getElementById("choices");
       choicesEl.innerHTML = "";
-      scene.choices.forEach(choice => {
-        if (choice.condition && !choice.condition()) return;
+      scene.choices.forEach(c => {
+        if (c.condition && !c.condition()) return;
         const btn = document.createElement("button");
-        btn.textContent = choice.label;
-        if (choice.secondary) btn.className = "secondary";
-        btn.onclick = choice.action;
+        btn.textContent = c.label;
+        if (c.secondary) btn.className = "secondary";
+        if (c.danger) btn.className = "danger";
+        btn.onclick = c.action;
         choicesEl.appendChild(btn);
       });
     }
 
     function restart() {
-      state.suspicion = 0;
-      state.items = [];
-      showScene("cell");
+      state = defaultState();
+      saveState();
+      render();
     }
 
-    showScene("cell");
+    render();
   </script>
 </body>
 </html>
+
